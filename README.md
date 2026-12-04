@@ -22,10 +22,12 @@ then verify the checksum before placing `openlinker` on your `PATH`. Go users
 can install a fixed release directly:
 
 ```bash
-go install github.com/OpenLinker-ai/openlinker-cli/cmd/openlinker@v0.x.y
+GOTOOLCHAIN=go1.26.11 go install github.com/OpenLinker-ai/openlinker-cli/cmd/openlinker@v0.x.y
 ```
 
-Replace `v0.x.y` with the release you have chosen.
+Replace `v0.x.y` with the release you have chosen. `GOTOOLCHAIN=go1.26.11`
+builds it with Go 1.26.11, which includes the standard library security
+fixes, and downloads that version if needed.
 
 ## Platform Skill packages
 
