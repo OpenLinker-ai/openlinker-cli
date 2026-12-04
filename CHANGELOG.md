@@ -12,6 +12,20 @@
   The CLI uses the SDK client only, so command behavior is unchanged; the pin keeps
   the CLI and Plugin on one public SDK version.
 - Add platform Skill package discovery, metadata, verified canonical download, published-version private import and owned Agent binding commands. Skill permissions are explicit opt-in; login defaults stay unchanged. Local installation remains an external `npx skills` operation.
+- CLI source builds now require Go 1.26.11 instead of 1.26.4, and the
+  indirect `golang.org/x/net` moves to v0.62.0. CI and release builds take the
+  Go version from the `go` line in `go.mod`, so release binaries were built
+  with Go 1.26.4. With it, `govulncheck` finds 22 advisories reachable from
+  the CLI in the standard library, GO-2026-6859 among them; four of them
+  (GO-2026-6603, GO-2026-6611, GO-2026-6612, GO-2026-6617) are also
+  reachable through x/net v0.58.0. Go 1.26.11 and x/net v0.62.0 fix all 22:
+  built with Go 1.26.11, `govulncheck` reports no reachable advisories. The
+  `go` line only sets a minimum, so `go install …@version` builds with any
+  newer local Go; on Go 1.27, 1.27.4 or later fixes all 22. The README's
+  install command sets `GOTOOLCHAIN=go1.26.11`, which guarantees a build with
+  Go 1.26.11. Without it, the default `GOTOOLCHAIN=auto` switches an older
+  `go` to a release that Go selects among those satisfying the `go` line, and
+  `GOTOOLCHAIN=local` stops with an error. Command behavior is unchanged.
 
 ## v0.2.0 — 2026-10-04
 

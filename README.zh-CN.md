@@ -20,10 +20,11 @@ Linux、macOS、Windows 压缩包及相邻的 `.sha256` 文件发布在
 后再把 `openlinker` 放入 `PATH`。Go 用户也可以直接安装固定 release：
 
 ```bash
-go install github.com/OpenLinker-ai/openlinker-cli/cmd/openlinker@v0.x.y
+GOTOOLCHAIN=go1.26.11 go install github.com/OpenLinker-ai/openlinker-cli/cmd/openlinker@v0.x.y
 ```
 
-请把 `v0.x.y` 替换成实际选择的 release。
+请把 `v0.x.y` 替换成实际选择的 release。`GOTOOLCHAIN=go1.26.11` 让 Go 用 1.26.11
+构建，这个版本包含标准库的安全修复；需要时会自动下载该版本。
 
 ## 平台技能包
 
