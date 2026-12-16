@@ -53,8 +53,16 @@ func ContextForOptions(opts GlobalOptions) (context.Context, context.CancelFunc)
 }
 
 func UserClient(opts GlobalOptions) (*openlinker.Client, error) {
+	return userClient(opts, opts.SavedCredential)
+}
+
+func UserClientWithoutRedirects(opts GlobalOptions) (*openlinker.Client, error) {
+	return userClient(opts, true)
+}
+
+func userClient(opts GlobalOptions, refuseRedirects bool) (*openlinker.Client, error) {
 	httpClient := &http.Client{Timeout: opts.Timeout}
-	if opts.SavedCredential {
+	if refuseRedirects {
 		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
 	options := []openlinker.Option{

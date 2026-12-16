@@ -1,6 +1,7 @@
 package root
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -19,6 +20,13 @@ import (
 )
 
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
+	return RunContext(context.Background(), args, stdin, stdout, stderr, getenv)
+}
+
+func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -26,7 +34,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(s
 	opts := shared.DefaultGlobalOptions(getenv)
 	cmd := NewCommand(ioStreams, &opts)
 	cmd.SetArgs(args)
-	if err := cmd.Execute(); err != nil {
+	if err := cmd.ExecuteContext(ctx); err != nil {
 		fmt.Fprintf(stderr, "openlinker: %v\n", err)
 		return 1
 	}
@@ -56,7 +64,7 @@ func NewCommand(ioStreams shared.IO, opts *shared.GlobalOptions) *cobra.Command 
 	})
 	root.PersistentFlags().StringVar(&opts.APIBase, "api", opts.APIBase, "OpenLinker Core API base URL")
 	root.PersistentFlags().StringVar(&opts.UserToken, "token", opts.UserToken, "OpenLinker User Token")
-	root.PersistentFlags().DurationVar(&opts.Timeout, "timeout", opts.Timeout, "request timeout")
+	root.PersistentFlags().DurationVar(&opts.Timeout, "timeout", opts.Timeout, "time limit for API requests, including waiting for a run")
 
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		entry := cmd
@@ -115,7 +123,7 @@ func printUsage(stderr io.Writer) {
   openlinker [global flags] agents get --slug slug
   openlinker [global flags] agents card --slug slug [--extended]
   openlinker [global flags] tasks create --query text [--skill id] [--mcp-tool name]
-  openlinker [global flags] run --agent agent_id [--input json|text] [--input-file file] [--async] [--idempotency-key key]
+  openlinker [global flags] run --agent agent_id|slug [--input json|text] [--input-file file] [--text text] [--async] [--idempotency-key key] [--conversation-id id] [--protocol-task-id id] [--a2a-context json]
   openlinker [global flags] runs get --id run_id
   openlinker [global flags] runs children --id run_id
   openlinker [global flags] runs events --id run_id [--limit n]
@@ -126,7 +134,7 @@ func printUsage(stderr io.Writer) {
 Global flags:
   --api             OpenLinker Core API base URL, default OPENLINKER_API_BASE, OPENLINKER_URL, or https://openlinker.ai
   --token           OpenLinker User Token, default OPENLINKER_USER_TOKEN
-  --timeout         request timeout
+  --timeout         time limit for API requests, including waiting for a run
 
 The CLI always writes JSON to stdout and never prints configured tokens.`)
 }

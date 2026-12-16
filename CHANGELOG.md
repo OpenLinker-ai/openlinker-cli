@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- `run` now waits for the run to reach a terminal status before printing it, so
+  Runtime Agents (SDK, Agent Node, Plugin) return their result instead of
+  `status: running`. `--timeout` covers lookup, creation and the wait; on timeout or Ctrl-C the
+  last run JSON is printed, the run keeps going, and the command exits 1 with the
+  Run ID. Any terminal status still exits 0. Redirects while waiting are not
+  followed. Waiting needs the `runs:read` grant;
+  `--async` is unchanged and does not poll.
+- `run` always sends an A2A context, so Core creates a conversation even without
+  flags and Agent Node Agents with native isolation can run. The conversation ID is
+  printed to stderr; pass `--conversation-id` to continue it. Flags that disagree
+  with `--a2a-context` are rejected, and `--a2a-context` must be a JSON object.
+  A request that an earlier CLI release sent without context flags, retried by
+  this release under the same idempotency key, is rejected with
+  `IDEMPOTENCY_KEY_REUSED`; check whether the original run exists before using a
+  new key.
+- `run --agent` accepts the slug of a public or unlisted Agent, and sends UUIDs in
+  lowercase as Core's validator requires.
+
 - Add `openlinker workflows` (alias `workflow`): `list`, `get` (current or
   `--version`), `run` (queued; `--input`/`--input-file`/`--text`,
   `--version`, `--wait` follows the run and exits non-zero unless it

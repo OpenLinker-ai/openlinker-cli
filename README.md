@@ -137,7 +137,8 @@ API. Give each token only the Core grants needed for the commands it will run:
 | --- | --- |
 | `context` | None; it makes no API request |
 | `agents search`, `agents get`, `agents card` | `agents:read` |
-| `run` | `agents:run` |
+| `run` | `agents:run`, plus `runs:read` to wait for the result |
+| `run --async` | `agents:run` |
 | `runs get`, `runs children`, `runs events`, `runs messages`, `runs artifacts` | `runs:read` |
 | `tasks create` | `tasks:create` |
 | `runs cancel` | `runs:cancel` |
@@ -180,13 +181,52 @@ openlinker tasks create \
   --skill summary
 ```
 
-Start a top-level run:
+Start a top-level run and wait for its result:
 
 ```bash
 openlinker run \
   --agent 22222222-2222-4222-8222-222222222222 \
   --input '{"task":"write a short summary"}'
+openlinker run --agent writer-agent --text "write a short summary"
 ```
+
+`--agent` takes an Agent UUID or the slug of a public or unlisted Agent; a slug is
+looked up with `GET /api/v1/agents/:slug` first. Call private Agents by UUID. A value
+shaped like a UUID is always used as an ID and is sent in lowercase.
+
+Without `--async`, `run` creates the run and then reads it with `runs get` until it
+reaches `success`, `failed`, `timeout` or `canceled`. `--timeout` bounds the slug
+lookup, the run creation and the wait; it starts after the input has been read.
+Exit codes and output:
+
+| Result | stdout | Exit code |
+| --- | --- | --- |
+| The run reached any terminal status | the final run JSON; read `.status` | 0 |
+| `--timeout` ran out while the run was still going | the last run JSON seen | 1 |
+| Ctrl-C while waiting | the last run JSON seen; the run keeps going and is not canceled | 1 |
+| Reading the run failed after it was created | the last run JSON seen | 1 |
+| The run could not be created | nothing | 1 |
+
+In each exit-1 case after creation the error names the Run ID; check it later with
+`openlinker runs get --id <run_id>`. Rate limits, 5xx responses and dropped
+connections while waiting are retried until `--timeout`; redirects while waiting
+are not followed and end the wait. `workflows run --wait`
+uses a different contract and exits non-zero unless the workflow succeeds.
+
+Every run is sent with an A2A context. Without context flags Core starts a new
+conversation, and `run` prints its ID to stderr:
+
+```text
+conversation: ctx-<run_id> (pass --conversation-id ctx-<run_id> to continue it)
+```
+
+Pass `--conversation-id` to continue that conversation, so Agents that keep a
+session (such as Agent Node Agents with native isolation) see the earlier turns.
+`--protocol-task-id` sets the task ID inside it, and `--a2a-context` takes a full
+A2A context JSON object. A flag that disagrees with a value in `--a2a-context` is
+rejected before any request. When an Agent's input schema allows extra properties,
+Core also copies the context IDs into the input as `a2a_context_id`, `a2a_task_id`
+and `a2a_root_context_id`, as it already does for runs started from the website.
 
 For long-running work, return immediately with a Run ID and provide a stable
 idempotency key that can be reused after a network failure:
@@ -197,6 +237,13 @@ openlinker run --async \
   --agent 22222222-2222-4222-8222-222222222222 \
   --input '{"task":"write a detailed report"}'
 ```
+
+Earlier CLI releases sent no A2A context when none of `--conversation-id`,
+`--protocol-task-id` or `--a2a-context` was given. Core's idempotency check covers
+the context, so retrying such a request with this release under the same key is
+rejected with `IDEMPOTENCY_KEY_REUSED`. The original request may still have created
+a run: check for it first (`openlinker runs get --id <run_id>` if you have the ID,
+or the run history on the website), and use a new key only when you want a new run.
 
 Inspect run state and A2A traces that already exist:
 
@@ -255,6 +302,22 @@ GOWORK=off go build ./cmd/openlinker
 cd example/agent-skill
 GOWORK=off go test ./...
 ```
+
+The `run` end-to-end test calls a real Core with the built binary and is skipped
+unless its environment is set. It writes a JSON report to `OPENLINKER_E2E_RESULT`:
+
+```bash
+OPENLINKER_E2E_API=https://core.example \
+OPENLINKER_CONFIG_DIR=/path/to/saved-login \
+OPENLINKER_E2E_DEMO_AGENT=<runtime agent uuid> \
+OPENLINKER_E2E_DEMO_SLUG=<same agent's slug> \
+OPENLINKER_E2E_NODE_AGENT=<native-isolation agent uuid or slug> \
+OPENLINKER_E2E_RESULT=run-e2e.json \
+GOWORK=off go test -tags e2e -count=1 -v ./e2e/...
+```
+
+`OPENLINKER_USER_TOKEN` can replace `OPENLINKER_CONFIG_DIR`. Optional `--input` values (JSON or text):
+`OPENLINKER_E2E_DEMO_INPUT`, `OPENLINKER_E2E_NODE_INPUT`, `OPENLINKER_E2E_NODE_FOLLOWUP`.
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full contributor checks. Report
 security issues through [SECURITY.md](./SECURITY.md); use
