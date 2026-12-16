@@ -64,7 +64,7 @@ func NewCommand(ioStreams shared.IO, opts *shared.GlobalOptions) *cobra.Command 
 	})
 	root.PersistentFlags().StringVar(&opts.APIBase, "api", opts.APIBase, "OpenLinker Core API base URL")
 	root.PersistentFlags().StringVar(&opts.UserToken, "token", opts.UserToken, "OpenLinker User Token")
-	root.PersistentFlags().DurationVar(&opts.Timeout, "timeout", opts.Timeout, "request timeout")
+	root.PersistentFlags().DurationVar(&opts.Timeout, "timeout", opts.Timeout, "time limit for the whole command, including waiting for a run")
 
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		entry := cmd

@@ -116,6 +116,9 @@ func retryablePollError(err error) (bool, time.Duration) {
 
 func stoppedWaiting(ctx context.Context, runID string, last *openlinker.RunResponse, timeout time.Duration) error {
 	status := strings.TrimSpace(last.Status)
+	if status == "" {
+		status = "unknown"
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("run %s is still %s after %s; check it with: openlinker runs get --id %s (or raise --timeout)", runID, status, timeout, runID)
 	}

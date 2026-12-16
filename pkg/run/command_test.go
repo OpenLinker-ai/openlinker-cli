@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -263,7 +264,7 @@ func TestSyncRunRetriesTransientPollFailures(t *testing.T) {
 	fastPolling(t)
 	core, server := newFakeCore(t)
 	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, runningRun("run-1")) }
-	var retryWait time.Time
+	var retryWait atomic.Int64
 	core.poll = func(n int, w http.ResponseWriter, r *http.Request) {
 		switch n {
 		case 1:
@@ -280,11 +281,11 @@ func TestSyncRunRetriesTransientPollFailures(t *testing.T) {
 			}
 		case 3:
 			w.Header().Set("Retry-After", "1")
-			retryWait = time.Now()
+			retryWait.Store(time.Now().UnixNano())
 			writeCoreError(w, http.StatusTooManyRequests, "RATE_LIMITED", "slow down")
 		default:
-			if time.Since(retryWait) < 900*time.Millisecond {
-				t.Errorf("Retry-After not honored: %s", time.Since(retryWait))
+			if waited := time.Since(time.Unix(0, retryWait.Load())); waited < 900*time.Millisecond {
+				t.Errorf("Retry-After not honored: %s", waited)
 			}
 			writeRun(w, terminalRun("run-1", "success"))
 		}
@@ -298,6 +299,65 @@ func TestSyncRunRetriesTransientPollFailures(t *testing.T) {
 	}
 	if got := core.count(http.MethodGet, "/api/v1/runs/"); got != 4 {
 		t.Fatalf("polls = %d", got)
+	}
+}
+
+func TestSyncRunRetriesPerRequestTimeout(t *testing.T) {
+	previous := waitPolicy
+	waitPolicy = pollPolicy{initial: 10 * time.Millisecond, max: 30 * time.Millisecond, factor: 1.5, perRequest: 100 * time.Millisecond}
+	t.Cleanup(func() { waitPolicy = previous })
+	core, server := newFakeCore(t)
+	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, runningRun("run-1")) }
+	core.poll = func(n int, w http.ResponseWriter, r *http.Request) {
+		if n == 1 {
+			select {
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+			}
+			return
+		}
+		writeRun(w, terminalRun("run-1", "success"))
+	}
+	result := execRun(t, nil, server, 5*time.Second, false, "--agent", testAgentID, "--text", "hello")
+	if result.err != nil {
+		t.Fatalf("err = %v", result.err)
+	}
+	if decodeStdout(t, result.stdout)["status"] != "success" {
+		t.Fatalf("stdout = %s", result.stdout)
+	}
+	if got := core.count(http.MethodGet, "/api/v1/runs/"); got != 2 {
+		t.Fatalf("polls = %d", got)
+	}
+}
+
+func TestSyncRunRedirectLoopIsFatal(t *testing.T) {
+	fastPolling(t)
+	core, server := newFakeCore(t)
+	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, runningRun("run-1")) }
+	core.poll = func(n int, w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.Path, http.StatusFound)
+	}
+	started := time.Now()
+	result := execRun(t, nil, server, 5*time.Second, false, "--agent", testAgentID, "--text", "hello")
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("redirect loop retried until deadline: %s", elapsed)
+	}
+	if result.err == nil || !strings.Contains(result.err.Error(), "waiting for run run-1") || !strings.Contains(result.err.Error(), "redirects") {
+		t.Fatalf("err = %v", result.err)
+	}
+	if decodeStdout(t, result.stdout)["status"] != "running" {
+		t.Fatalf("stdout = %s", result.stdout)
+	}
+}
+
+func TestSyncRunDeadlineWithEmptyStatusSaysUnknown(t *testing.T) {
+	fastPolling(t)
+	core, server := newFakeCore(t)
+	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, map[string]any{"run_id": "run-1"}) }
+	core.poll = func(n int, w http.ResponseWriter, r *http.Request) { writeRun(w, map[string]any{"run_id": "run-1"}) }
+	result := execRun(t, nil, server, 200*time.Millisecond, false, "--agent", testAgentID, "--text", "hello")
+	if result.err == nil || !strings.Contains(result.err.Error(), "run run-1 is still unknown after 200ms") {
+		t.Fatalf("err = %v", result.err)
 	}
 }
 
