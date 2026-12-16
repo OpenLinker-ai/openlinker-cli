@@ -181,9 +181,9 @@ func TestRunAgainstCore(t *testing.T) {
 		inv := invoke(t, binary, api, args...)
 		out := decodeRun(t, inv.stdout)
 		passed := inv.exitCode == 0 && out.Status == "success" && strings.EqualFold(out.AgentID, demoAgent)
-		record(t.Name(), args, inv, out, passed, "")
+		record(t.Name(), args, inv, out, passed, "agent_id "+out.AgentID)
 		if !passed {
-			t.Fatalf("exit=%d status=%s stderr=%s", inv.exitCode, out.Status, inv.stderr)
+			t.Fatalf("exit=%d status=%s agent_id=%s stderr=%s", inv.exitCode, out.Status, out.AgentID, inv.stderr)
 		}
 	})
 

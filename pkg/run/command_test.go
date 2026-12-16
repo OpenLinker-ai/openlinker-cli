@@ -353,7 +353,7 @@ func TestSyncRunPollRedirectIsFatalWithExplicitToken(t *testing.T) {
 	}
 }
 
-func TestRunCreateStillFollowsRedirectWithExplicitToken(t *testing.T) {
+func TestRunLookupStillFollowsRedirectWithExplicitToken(t *testing.T) {
 	fastPolling(t)
 	core, server := newFakeCore(t)
 	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, terminalRun("run-1", "success")) }
@@ -646,6 +646,7 @@ func TestRunRejectsInvalidConversationFlagsBeforeAnyRequest(t *testing.T) {
 		{name: "root conflict", args: []string{"--a2a-context", `{"root_context_id":"a"}`, "--conversation-id", "b"}, want: "--conversation-id conflicts with --a2a-context"},
 		{name: "task conflict", args: []string{"--a2a-context", `{"protocol_task_id":"a"}`, "--protocol-task-id", "b"}, want: "--protocol-task-id conflicts with --a2a-context"},
 		{name: "null", args: []string{"--a2a-context", "null"}, want: "--a2a-context must be a JSON object"},
+		{name: "empty", args: []string{"--a2a-context", ""}, want: "--a2a-context must be a JSON object"},
 		{name: "blank", args: []string{"--a2a-context", "  "}, want: "--a2a-context must be a JSON object"},
 		{name: "array", args: []string{"--a2a-context", "[]"}, want: "--a2a-context must be a JSON object"},
 		{name: "scalar", args: []string{"--a2a-context", `"x"`}, want: "--a2a-context must be a JSON object"},
