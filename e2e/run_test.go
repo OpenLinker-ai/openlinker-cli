@@ -187,6 +187,17 @@ func TestRunAgainstCore(t *testing.T) {
 		}
 	})
 
+	t.Run("uppercase UUID is accepted", func(t *testing.T) {
+		args := []string{"--timeout", "120s", "run", "--agent", strings.ToUpper(demoAgent), "--input", demoInput}
+		inv := invoke(t, binary, api, args...)
+		out := decodeRun(t, inv.stdout)
+		passed := inv.exitCode == 0 && out.Status == "success" && strings.EqualFold(out.AgentID, demoAgent)
+		record(t.Name(), args, inv, out, passed, "agent_id "+out.AgentID)
+		if !passed {
+			t.Fatalf("exit=%d status=%s agent_id=%s stderr=%s", inv.exitCode, out.Status, out.AgentID, inv.stderr)
+		}
+	})
+
 	t.Run("idempotent retry replays", func(t *testing.T) {
 		key := fmt.Sprintf("cli-e2e-%d", time.Now().UnixNano())
 		args := []string{"--timeout", "120s", "run", "--agent", demoAgent, "--input", demoInput, "--idempotency-key", key}
