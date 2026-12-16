@@ -176,10 +176,10 @@ openlinker run --agent writer-agent --text "write a short summary"
 ```
 
 `--agent` 接受 Agent UUID，或公开、不公开列出（unlisted）Agent 的 slug；slug 会先经
-`GET /api/v1/agents/:slug` 查出 ID。私有 Agent 须用 UUID 调用。形如 UUID 的值一律按 ID 使用。
+`GET /api/v1/agents/:slug` 查出 ID。私有 Agent 须用 UUID 调用。形如 UUID 的值一律按 ID 使用，并以小写发送。
 
 不加 `--async` 时，`run` 创建 Run 后会持续读取它，直到进入 `success`、`failed`、`timeout`
-或 `canceled`。`--timeout` 限制整条命令（含等待）。退出码与输出：
+或 `canceled`。`--timeout` 限制 slug 查询、Run 创建和等待，从读完输入后开始计时。退出码与输出：
 
 | 结果 | stdout | 退出码 |
 | --- | --- | --- |
@@ -191,7 +191,7 @@ openlinker run --agent writer-agent --text "write a short summary"
 
 创建后的各个退出码 1 情形，错误信息都会给出 Run ID，之后可用
 `openlinker runs get --id <run_id>` 查看。等待期间的限流、5xx 和连接中断会重试到
-`--timeout` 为止。`workflows run --wait` 的约定不同：工作流未成功即以非零退出。
+`--timeout` 为止；等待期间不跟随重定向，遇到重定向即结束等待。`workflows run --wait` 的约定不同：工作流未成功即以非零退出。
 
 每个 Run 都会带上 A2A 上下文。不传上下文参数时由 Core 新建对话，`run` 把对话 ID 打印到 stderr：
 
@@ -214,8 +214,10 @@ openlinker run --async \
   --input '{"task":"write a detailed report"}'
 ```
 
-本次改动之前的 CLI 版本不发送 A2A 上下文；用旧版本首次使用过的幂等键在新版本中重试，会被
-`IDEMPOTENCY_KEY_REUSED` 拒绝，升级后请换用新键。
+早期 CLI 版本在未传 `--conversation-id`、`--protocol-task-id`、`--a2a-context` 时不发送 A2A
+上下文。Core 的幂等校验包含上下文，因此用同一幂等键在新版本中重试这类请求会被
+`IDEMPOTENCY_KEY_REUSED` 拒绝。原请求可能已经创建了 Run：请先确认（有 Run ID 时用
+`openlinker runs get --id <run_id>`，或查看网站上的运行记录），只有确实要再执行一次时才换用新键。
 
 查看已有 Run 状态和 A2A 轨迹：
 

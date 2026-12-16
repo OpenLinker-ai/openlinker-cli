@@ -330,23 +330,43 @@ func TestSyncRunRetriesPerRequestTimeout(t *testing.T) {
 	}
 }
 
-func TestSyncRunRedirectLoopIsFatal(t *testing.T) {
+func TestSyncRunPollRedirectIsFatalWithExplicitToken(t *testing.T) {
 	fastPolling(t)
 	core, server := newFakeCore(t)
 	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, runningRun("run-1")) }
 	core.poll = func(n int, w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, r.URL.Path, http.StatusFound)
+		if r.URL.Path == "/api/v1/runs/run-1" {
+			http.Redirect(w, r, "/api/v1/runs/run-1-moved", http.StatusFound)
+			return
+		}
+		writeRun(w, terminalRun("run-1", "success"))
 	}
-	started := time.Now()
 	result := execRun(t, nil, server, 5*time.Second, false, "--agent", testAgentID, "--text", "hello")
-	if elapsed := time.Since(started); elapsed > 2*time.Second {
-		t.Fatalf("redirect loop retried until deadline: %s", elapsed)
-	}
-	if result.err == nil || !strings.Contains(result.err.Error(), "waiting for run run-1") || !strings.Contains(result.err.Error(), "redirects") {
+	if result.err == nil || !strings.Contains(result.err.Error(), "waiting for run run-1") || !strings.Contains(result.err.Error(), "302") {
 		t.Fatalf("err = %v", result.err)
 	}
 	if decodeStdout(t, result.stdout)["status"] != "running" {
 		t.Fatalf("stdout = %s", result.stdout)
+	}
+	if got := core.count(http.MethodGet, "/api/v1/runs/"); got != 1 {
+		t.Fatalf("polls = %d", got)
+	}
+}
+
+func TestRunCreateStillFollowsRedirectWithExplicitToken(t *testing.T) {
+	fastPolling(t)
+	core, server := newFakeCore(t)
+	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, terminalRun("run-1", "success")) }
+	core.agent = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/agents/old-slug" {
+			http.Redirect(w, r, "/api/v1/agents/new-slug", http.StatusMovedPermanently)
+			return
+		}
+		writeRun(w, map[string]any{"id": testAgentID, "slug": "new-slug"})
+	}
+	result := execRun(t, nil, server, 5*time.Second, false, "--agent", "old-slug", "--text", "hello")
+	if result.err != nil {
+		t.Fatalf("err = %v", result.err)
 	}
 }
 
@@ -626,6 +646,7 @@ func TestRunRejectsInvalidConversationFlagsBeforeAnyRequest(t *testing.T) {
 		{name: "root conflict", args: []string{"--a2a-context", `{"root_context_id":"a"}`, "--conversation-id", "b"}, want: "--conversation-id conflicts with --a2a-context"},
 		{name: "task conflict", args: []string{"--a2a-context", `{"protocol_task_id":"a"}`, "--protocol-task-id", "b"}, want: "--protocol-task-id conflicts with --a2a-context"},
 		{name: "null", args: []string{"--a2a-context", "null"}, want: "--a2a-context must be a JSON object"},
+		{name: "blank", args: []string{"--a2a-context", "  "}, want: "--a2a-context must be a JSON object"},
 		{name: "array", args: []string{"--a2a-context", "[]"}, want: "--a2a-context must be a JSON object"},
 		{name: "scalar", args: []string{"--a2a-context", `"x"`}, want: "--a2a-context must be a JSON object"},
 	}
@@ -664,6 +685,23 @@ func TestRunResolvesAgentSlug(t *testing.T) {
 	}
 }
 
+func TestRunNormalizesResolvedUUID(t *testing.T) {
+	fastPolling(t)
+	core, server := newFakeCore(t)
+	core.agent = func(w http.ResponseWriter, r *http.Request) {
+		writeRun(w, map[string]any{"id": strings.ToUpper(testAgentID), "slug": "listing-review-doctor"})
+	}
+	core.create = func(w http.ResponseWriter, r *http.Request) { writeRun(w, terminalRun("run-1", "success")) }
+	result := execRun(t, nil, server, 5*time.Second, false, "--agent", "listing-review-doctor", "--text", "hello")
+	if result.err != nil {
+		t.Fatalf("err = %v", result.err)
+	}
+	requests := core.snapshot()
+	if len(requests) != 2 || requests[1].Body["agent_id"] != testAgentID {
+		t.Fatalf("requests = %#v", requests)
+	}
+}
+
 func TestRunUsesUUIDWithoutLookup(t *testing.T) {
 	fastPolling(t)
 	core, server := newFakeCore(t)
@@ -674,7 +712,7 @@ func TestRunUsesUUIDWithoutLookup(t *testing.T) {
 		t.Fatalf("err = %v", result.err)
 	}
 	requests := core.snapshot()
-	if len(requests) != 1 || requests[0].Body["agent_id"] != upper {
+	if len(requests) != 1 || requests[0].Body["agent_id"] != testAgentID {
 		t.Fatalf("requests = %#v", requests)
 	}
 }

@@ -49,7 +49,7 @@ func New(ioStreams shared.IO, opts *shared.GlobalOptions) *cobra.Command {
 			if err != nil {
 				return shared.MetadataError(err)
 			}
-			contextValue, conversationSupplied, err := buildA2AContext(a2aContext, conversationID, protocolTaskID)
+			contextValue, conversationSupplied, err := buildA2AContext(a2aContext, cmd.Flags().Changed("a2a-context"), conversationID, protocolTaskID)
 			if err != nil {
 				return err
 			}
@@ -91,7 +91,11 @@ func New(ioStreams shared.IO, opts *shared.GlobalOptions) *cobra.Command {
 			if async {
 				return shared.WriteJSON(ioStreams.Stdout, created)
 			}
-			final, waitErr := waitForRun(ctx, client, created, opts.Timeout)
+			pollClient, err := shared.UserClientWithoutRedirects(*opts)
+			if err != nil {
+				return err
+			}
+			final, waitErr := waitForRun(ctx, pollClient, created, opts.Timeout)
 			if err := shared.WriteJSON(ioStreams.Stdout, final); err != nil {
 				return err
 			}
@@ -111,9 +115,9 @@ func New(ioStreams shared.IO, opts *shared.GlobalOptions) *cobra.Command {
 	return cmd
 }
 
-func buildA2AContext(raw, conversationID, protocolTaskID string) (*openlinker.RunA2AContext, bool, error) {
+func buildA2AContext(raw string, rawSupplied bool, conversationID, protocolTaskID string) (*openlinker.RunA2AContext, bool, error) {
 	value := &openlinker.RunA2AContext{}
-	if trimmed := strings.TrimSpace(raw); trimmed != "" {
+	if trimmed := strings.TrimSpace(raw); rawSupplied || trimmed != "" {
 		if !strings.HasPrefix(trimmed, "{") {
 			return nil, false, errors.New("--a2a-context must be a JSON object")
 		}
@@ -147,7 +151,7 @@ func conflicts(existing, flag string) bool {
 
 func resolveAgentID(ctx context.Context, client *openlinker.Client, ref string) (string, error) {
 	if agentIDPattern.MatchString(ref) {
-		return ref, nil
+		return strings.ToLower(ref), nil
 	}
 	detail, err := client.GetAgent(ctx, ref)
 	if err != nil {
@@ -161,7 +165,7 @@ func resolveAgentID(ctx context.Context, client *openlinker.Client, ref string) 
 	if !agentIDPattern.MatchString(id) {
 		return "", fmt.Errorf("agent %q lookup returned no valid id", ref)
 	}
-	return id, nil
+	return strings.ToLower(id), nil
 }
 
 func printConversationHint(stderr io.Writer, run *openlinker.RunResponse) {

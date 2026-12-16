@@ -64,7 +64,7 @@ func NewCommand(ioStreams shared.IO, opts *shared.GlobalOptions) *cobra.Command 
 	})
 	root.PersistentFlags().StringVar(&opts.APIBase, "api", opts.APIBase, "OpenLinker Core API base URL")
 	root.PersistentFlags().StringVar(&opts.UserToken, "token", opts.UserToken, "OpenLinker User Token")
-	root.PersistentFlags().DurationVar(&opts.Timeout, "timeout", opts.Timeout, "time limit for the whole command, including waiting for a run")
+	root.PersistentFlags().DurationVar(&opts.Timeout, "timeout", opts.Timeout, "time limit for API requests, including waiting for a run")
 
 	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 		entry := cmd
@@ -134,7 +134,7 @@ func printUsage(stderr io.Writer) {
 Global flags:
   --api             OpenLinker Core API base URL, default OPENLINKER_API_BASE, OPENLINKER_URL, or https://openlinker.ai
   --token           OpenLinker User Token, default OPENLINKER_USER_TOKEN
-  --timeout         time limit for the whole command, including waiting for a run
+  --timeout         time limit for API requests, including waiting for a run
 
 The CLI always writes JSON to stdout and never prints configured tokens.`)
 }

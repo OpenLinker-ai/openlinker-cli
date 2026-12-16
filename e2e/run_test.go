@@ -52,6 +52,7 @@ type invocation struct {
 
 type runOutput struct {
 	RunID      string `json:"run_id"`
+	AgentID    string `json:"agent_id"`
 	Status     string `json:"status"`
 	Replayed   bool   `json:"replayed"`
 	A2AContext *struct {
@@ -179,7 +180,7 @@ func TestRunAgainstCore(t *testing.T) {
 		args := []string{"--timeout", "120s", "run", "--agent", demoSlug, "--input", demoInput}
 		inv := invoke(t, binary, api, args...)
 		out := decodeRun(t, inv.stdout)
-		passed := inv.exitCode == 0 && out.Status == "success"
+		passed := inv.exitCode == 0 && out.Status == "success" && strings.EqualFold(out.AgentID, demoAgent)
 		record(t.Name(), args, inv, out, passed, "")
 		if !passed {
 			t.Fatalf("exit=%d status=%s stderr=%s", inv.exitCode, out.Status, inv.stderr)

@@ -192,11 +192,12 @@ openlinker run --agent writer-agent --text "write a short summary"
 
 `--agent` takes an Agent UUID or the slug of a public or unlisted Agent; a slug is
 looked up with `GET /api/v1/agents/:slug` first. Call private Agents by UUID. A value
-shaped like a UUID is always used as an ID.
+shaped like a UUID is always used as an ID and is sent in lowercase.
 
 Without `--async`, `run` creates the run and then reads it with `runs get` until it
-reaches `success`, `failed`, `timeout` or `canceled`. `--timeout` bounds the whole
-command, including the wait. Exit codes and output:
+reaches `success`, `failed`, `timeout` or `canceled`. `--timeout` bounds the slug
+lookup, the run creation and the wait; it starts after the input has been read.
+Exit codes and output:
 
 | Result | stdout | Exit code |
 | --- | --- | --- |
@@ -208,7 +209,8 @@ command, including the wait. Exit codes and output:
 
 In each exit-1 case after creation the error names the Run ID; check it later with
 `openlinker runs get --id <run_id>`. Rate limits, 5xx responses and dropped
-connections while waiting are retried until `--timeout`. `workflows run --wait`
+connections while waiting are retried until `--timeout`; redirects while waiting
+are not followed and end the wait. `workflows run --wait`
 uses a different contract and exits non-zero unless the workflow succeeds.
 
 Every run is sent with an A2A context. Without context flags Core starts a new
@@ -236,9 +238,12 @@ openlinker run --async \
   --input '{"task":"write a detailed report"}'
 ```
 
-An idempotency key first used by a CLI release before this change, which sent no
-A2A context, is rejected with `IDEMPOTENCY_KEY_REUSED` when retried by this release;
-use a new key after upgrading.
+Earlier CLI releases sent no A2A context when none of `--conversation-id`,
+`--protocol-task-id` or `--a2a-context` was given. Core's idempotency check covers
+the context, so retrying such a request with this release under the same key is
+rejected with `IDEMPOTENCY_KEY_REUSED`. The original request may still have created
+a run: check for it first (`openlinker runs get --id <run_id>` if you have the ID,
+or the run history on the website), and use a new key only when you want a new run.
 
 Inspect run state and A2A traces that already exist:
 
