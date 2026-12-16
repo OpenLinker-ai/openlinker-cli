@@ -118,6 +118,13 @@ Start a top-level run:
 }
 ```
 
+`--agent` takes an Agent UUID or a public or unlisted Agent slug. Without
+`--async`, `run` waits until the run finishes and prints the final run JSON;
+read `.status`. If it exits non-zero after creating the run, the error names the
+Run ID: inspect it with `runs get` instead of starting another run. The stderr
+line `conversation: <id>` gives the conversation ID; pass
+`--conversation-id <id>` to continue the same conversation.
+
 Prefer asynchronous execution for long work and reuse one stable idempotency
 key when retrying the same logical request:
 

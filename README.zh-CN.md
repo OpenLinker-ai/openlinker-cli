@@ -123,7 +123,8 @@ Core grant：
 | --- | --- |
 | `context` | 无；该命令不发送 API 请求 |
 | `agents search`、`agents get`、`agents card` | `agents:read` |
-| `run` | `agents:run` |
+| `run` | `agents:run`；等待结果还需 `runs:read` |
+| `run --async` | `agents:run` |
 | `runs get`、`runs children`、`runs events`、`runs messages`、`runs artifacts` | `runs:read` |
 | `tasks create` | `tasks:create` |
 | `runs cancel` | `runs:cancel` |
@@ -165,13 +166,44 @@ openlinker tasks create \
   --skill summary
 ```
 
-启动顶层 Run：
+启动顶层 Run 并等待结果：
 
 ```bash
 openlinker run \
   --agent 22222222-2222-4222-8222-222222222222 \
   --input '{"task":"write a short summary"}'
+openlinker run --agent writer-agent --text "write a short summary"
 ```
+
+`--agent` 接受 Agent UUID，或公开、不公开列出（unlisted）Agent 的 slug；slug 会先经
+`GET /api/v1/agents/:slug` 查出 ID。私有 Agent 须用 UUID 调用。形如 UUID 的值一律按 ID 使用。
+
+不加 `--async` 时，`run` 创建 Run 后会持续读取它，直到进入 `success`、`failed`、`timeout`
+或 `canceled`。`--timeout` 限制整条命令（含等待）。退出码与输出：
+
+| 结果 | stdout | 退出码 |
+| --- | --- | --- |
+| Run 进入任一终态 | 最终 Run JSON，读取 `.status` 判断结果 | 0 |
+| `--timeout` 到期时 Run 仍在执行 | 最后一次读到的 Run JSON | 1 |
+| 等待中按 Ctrl-C | 最后一次读到的 Run JSON；Run 继续执行，不会被取消 | 1 |
+| Run 创建后读取失败 | 最后一次读到的 Run JSON | 1 |
+| Run 未能创建 | 无 | 1 |
+
+创建后的各个退出码 1 情形，错误信息都会给出 Run ID，之后可用
+`openlinker runs get --id <run_id>` 查看。等待期间的限流、5xx 和连接中断会重试到
+`--timeout` 为止。`workflows run --wait` 的约定不同：工作流未成功即以非零退出。
+
+每个 Run 都会带上 A2A 上下文。不传上下文参数时由 Core 新建对话，`run` 把对话 ID 打印到 stderr：
+
+```text
+conversation: ctx-<run_id> (pass --conversation-id ctx-<run_id> to continue it)
+```
+
+传 `--conversation-id` 可继续该对话，保留会话的 Agent（例如启用原生隔离的 Agent Node
+Agent）能看到之前的轮次。`--protocol-task-id` 设置对话内的任务 ID，`--a2a-context`
+接受完整的 A2A 上下文 JSON 对象。参数与 `--a2a-context` 中的值不一致时，在发出任何请求前
+直接拒绝。若 Agent 的输入 schema 允许额外字段，Core 还会把上下文 ID 以 `a2a_context_id`、
+`a2a_task_id`、`a2a_root_context_id` 写入输入，这与从网站发起的 Run 一致。
 
 长任务可立即返回 Run ID，并提供网络失败后可复用的稳定幂等键：
 
@@ -181,6 +213,9 @@ openlinker run --async \
   --agent 22222222-2222-4222-8222-222222222222 \
   --input '{"task":"write a detailed report"}'
 ```
+
+本次改动之前的 CLI 版本不发送 A2A 上下文；用旧版本首次使用过的幂等键在新版本中重试，会被
+`IDEMPOTENCY_KEY_REUSED` 拒绝，升级后请换用新键。
 
 查看已有 Run 状态和 A2A 轨迹：
 
@@ -238,6 +273,22 @@ GOWORK=off go build ./cmd/openlinker
 cd example/agent-skill
 GOWORK=off go test ./...
 ```
+
+`run` 的端到端测试用构建出的二进制调用真实 Core，未设置相应环境变量时自动跳过，结果 JSON
+写入 `OPENLINKER_E2E_RESULT`：
+
+```bash
+OPENLINKER_E2E_API=https://core.example \
+OPENLINKER_CONFIG_DIR=/path/to/saved-login \
+OPENLINKER_E2E_DEMO_AGENT=<runtime agent uuid> \
+OPENLINKER_E2E_DEMO_SLUG=<same agent's slug> \
+OPENLINKER_E2E_NODE_AGENT=<native-isolation agent uuid or slug> \
+OPENLINKER_E2E_RESULT=run-e2e.json \
+GOWORK=off go test -tags e2e -count=1 -v ./e2e/...
+```
+
+可用 `OPENLINKER_USER_TOKEN` 代替 `OPENLINKER_CONFIG_DIR`。可选的 `--input` 值（JSON 或文本）：`OPENLINKER_E2E_DEMO_INPUT`、
+`OPENLINKER_E2E_NODE_INPUT`、`OPENLINKER_E2E_NODE_FOLLOWUP`。
 
 完整贡献检查见 [CONTRIBUTING.zh-CN.md](./CONTRIBUTING.zh-CN.md)。安全问题请按照
 [SECURITY.zh-CN.md](./SECURITY.zh-CN.md) 提交；可复现 bug 和功能建议见
