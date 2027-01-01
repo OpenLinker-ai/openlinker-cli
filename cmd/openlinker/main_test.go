@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/OpenLinker-ai/openlinker-cli/pkg/root"
 	"github.com/OpenLinker-ai/openlinker-cli/pkg/shared"
 )
 
@@ -134,7 +137,7 @@ func TestRunCommandSendsUserTokenAndInput(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
 		}
-		if body["agent_id"] != "agent-target" {
+		if body["agent_id"] != testRunAgentID {
 			t.Fatalf("agent_id = %v", body["agent_id"])
 		}
 		input := body["input"].(map[string]any)
@@ -155,7 +158,7 @@ func TestRunCommandSendsUserTokenAndInput(t *testing.T) {
 		"--api", server.URL,
 		"--token", "user-token",
 		"run",
-		"--agent", "agent-target",
+		"--agent", testRunAgentID,
 		"--input", `{"task":"hello"}`,
 	}, strings.NewReader(""), stdout, stderr, testEnv(nil))
 	if code != 0 {
@@ -194,7 +197,7 @@ func TestRunCommandSupportsAsyncAndIdempotency(t *testing.T) {
 		"--api", server.URL,
 		"--token", "user-token",
 		"run",
-		"--agent", "agent-target",
+		"--agent", testRunAgentID,
 		"--text", "hello",
 		"--async",
 		"--idempotency-key", "plugin-request-1",
@@ -326,6 +329,53 @@ func TestPayloadTreatsPlainTextAsTextInput(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"text":"hello world"`) {
 		t.Fatalf("payload = %#v", payload)
+	}
+}
+
+const testRunAgentID = "6f1c2b4e-8d2a-4c11-9a77-1f0e3b5d7c90"
+
+func TestRunContextInterruptStopsWaitingWithoutCancelingRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var cancelRequests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/run":
+			_ = json.NewEncoder(w).Encode(map[string]any{"run_id": "run-wait", "status": "running", "a2a_context": map[string]any{"protocol_context_id": "ctx-run-wait"}})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/runs/run-wait":
+			cancel()
+			_ = json.NewEncoder(w).Encode(map[string]any{"run_id": "run-wait", "status": "running"})
+		case strings.HasSuffix(r.URL.Path, "/cancel"):
+			cancelRequests.Add(1)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+	}))
+	defer server.Close()
+
+	stdout := &bytes.Buffer{}
+	stderr := &bytes.Buffer{}
+	code := root.RunContext(ctx, []string{
+		"--api", server.URL,
+		"--token", "user-token",
+		"run",
+		"--agent", testRunAgentID,
+		"--text", "hello",
+	}, strings.NewReader(""), stdout, stderr, testEnv(nil))
+	if code != 1 {
+		t.Fatalf("code = %d stderr=%s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"run_id": "run-wait"`) {
+		t.Fatalf("stdout = %s", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "openlinker: stopped waiting for run run-wait (running)") || strings.Count(stderr.String(), "stopped waiting") != 1 {
+		t.Fatalf("stderr = %s", stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "conversation: ctx-run-wait") {
+		t.Fatalf("stderr = %s", stderr.String())
+	}
+	if cancelRequests.Load() != 0 {
+		t.Fatal("interrupt must not cancel the run")
 	}
 }
 

@@ -3,7 +3,7 @@ module github.com/OpenLinker-ai/openlinker-cli
 go 1.26.11
 
 require (
-	github.com/OpenLinker-ai/openlinker-go v0.2.1-0.20261230105406-9879f1cffee8
+	github.com/OpenLinker-ai/openlinker-go v0.2.1-0.20270101182927-44d9ef0f2ac2
 	github.com/spf13/cobra v1.10.2
 	github.com/zalando/go-keyring v0.2.6
 )
