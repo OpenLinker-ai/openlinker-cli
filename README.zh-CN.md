@@ -123,7 +123,9 @@ Core grant：
 | --- | --- |
 | `context` | 无；该命令不发送 API 请求 |
 | `agents search`、`agents get`、`agents card` | `agents:read` |
+| `agents shared` | `agents:read`，列出的每个 Agent 都要匹配授权快照 |
 | `run` | `agents:run` |
+| 通过协作授权 `run` 私有 Agent | `agents:run`、`shared-agents:run` 和匹配的授权快照 |
 | `runs get`、`runs children`、`runs events`、`runs messages`、`runs artifacts` | `runs:read` |
 | `tasks create` | `tasks:create` |
 | `runs cancel` | `runs:cancel` |
@@ -156,6 +158,26 @@ openlinker agents search --query "summarization" --callable
 openlinker agents get --slug writer-agent
 openlinker agents card --slug writer-agent --extended
 ```
+
+在支持协作的 Core 实例上，列出与当前用户共享的 Agent。
+
+```bash
+openlinker agents shared
+```
+
+命令请求 `GET /api/v1/collaboration/shared-agents`，输出包含 `items` 数组的 JSON 对象。
+每项包含 `id`、`slug`、`name`、`description`、`role`（`caller` 或 `manager`）、
+`connection_mode`、`grant_id`、`grant_version` 和 `can_run`。Runtime Agent 还可能
+返回 `connection_status`（`offline`、`available`、`full`、`draining` 或
+`missing_feature`）。私有 Agent 的 `missing_feature` 表示 Runtime 已在线，但缺少
+`collab_callers.v1`。调用时把
+Agent 的 `id` 传给 `run --agent`，Core 会再次校验权限。
+
+列表只包含仍然生效且编号、版本均与 User Token 签发快照一致的授权。授权新增或变化后，
+需要重新登录或签发新 Token。没有匹配项时返回 `{"items":[]}`。接口隐藏或关闭时可能
+返回 404，命令会报错退出。默认登录已包含 `agents:read`。若要通过协作授权运行私有
+Agent，请在 `auth login --scopes` 中同时申请 `agents:run` 和 `shared-agents:run`，
+并保留仍需使用的其他权限。
 
 把私有任务意图解析为 Skill 和 Agent 推荐：
 
@@ -217,6 +239,7 @@ pkg/buildinfo
 pkg/run
 pkg/tasks/create
 pkg/agents/search
+pkg/agents/shared
 pkg/agents/get
 pkg/agents/card
 pkg/runs/get

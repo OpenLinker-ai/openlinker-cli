@@ -12,6 +12,7 @@ var capabilities = []string{
 	"agents.card",
 	"agents.get",
 	"agents.search",
+	"agents.shared",
 	"runs.artifacts",
 	"runs.async",
 	"runs.cancel",

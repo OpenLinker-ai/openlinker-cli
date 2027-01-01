@@ -112,6 +112,7 @@ func printUsage(stderr io.Writer) {
   openlinker [global flags] skills unbind --agent agent_id --id private_package_id
   openlinker [global flags] context
   openlinker [global flags] agents search [--query q] [--tag tag] [--callable]
+  openlinker [global flags] agents shared
   openlinker [global flags] agents get --slug slug
   openlinker [global flags] agents card --slug slug [--extended]
   openlinker [global flags] tasks create --query text [--skill id] [--mcp-tool name]

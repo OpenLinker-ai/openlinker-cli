@@ -137,7 +137,9 @@ API. Give each token only the Core grants needed for the commands it will run:
 | --- | --- |
 | `context` | None; it makes no API request |
 | `agents search`, `agents get`, `agents card` | `agents:read` |
+| `agents shared` | `agents:read` and a matching grant snapshot for each listed Agent |
 | `run` | `agents:run` |
+| `run` through a private Agent sharing grant | `agents:run`, `shared-agents:run` and a matching grant snapshot |
 | `runs get`, `runs children`, `runs events`, `runs messages`, `runs artifacts` | `runs:read` |
 | `tasks create` | `tasks:create` |
 | `runs cancel` | `runs:cancel` |
@@ -171,6 +173,28 @@ openlinker agents search --query "summarization" --callable
 openlinker agents get --slug writer-agent
 openlinker agents card --slug writer-agent --extended
 ```
+
+List Agents shared with the current user on a Core instance that supports sharing.
+
+```bash
+openlinker agents shared
+```
+
+The command sends `GET /api/v1/collaboration/shared-agents` and prints one JSON
+object with an `items` array. Each entry includes `id`, `slug`, `name`,
+`description`, `role` (`caller` or `manager`), `connection_mode`, `grant_id`,
+`grant_version` and `can_run`. Runtime Agents may also have `connection_status`
+(`offline`, `available`, `full`, `draining` or `missing_feature`). For a private
+Agent, `missing_feature` means the Runtime is online but lacks
+`collab_callers.v1`. Use the Agent's `id` for
+`run --agent`. Core checks permission again when the run starts.
+
+Only active grants that match the User Token's snapshot at issuance appear.
+For new or changed grants, sign in again or issue a new token. An empty list
+is `{"items":[]}`. A hidden or disabled endpoint can return 404 and the command
+exits with an error. The default login includes `agents:read`. To run a private
+shared Agent, explicitly include `shared-agents:run` alongside `agents:run` in
+`auth login --scopes` and retain the other grants you need.
 
 Resolve a private task intent into Skill and Agent recommendations:
 
@@ -234,6 +258,7 @@ pkg/buildinfo
 pkg/run
 pkg/tasks/create
 pkg/agents/search
+pkg/agents/shared
 pkg/agents/get
 pkg/agents/card
 pkg/runs/get

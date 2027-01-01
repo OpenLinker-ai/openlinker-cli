@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `openlinker agents shared` and the `agents.shared` capability. The
+  command uses the Go SDK's `Client.ListSharedAgents` and requires a matching
+  SDK build and a Core instance with Agent sharing enabled for reads. Login
+  defaults are unchanged.
+
 - Add `openlinker workflows` (alias `workflow`): `list`, `get` (current or
   `--version`), `run` (queued; `--input`/`--input-file`/`--text`,
   `--version`, `--wait` follows the run and exits non-zero unless it

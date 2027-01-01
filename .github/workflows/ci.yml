@@ -26,9 +26,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p ./example/agent-skill/skills/openlinker-cli/scripts
+          GOWORK=off go build -mod=readonly -o ./example/agent-skill/skills/openlinker-cli/scripts/openlinker ./cmd/openlinker
           find . -mindepth 2 -name go.mod -not -path './.git/*' -print | sort | while IFS= read -r gomod; do
             mod="$(dirname "${gomod}")"
-            (cd "${mod}" && GOWORK=off go test ./...)
+            (cd "${mod}" && OPENLINKER_REQUIRE_EMBEDDED_CLI=1 GOWORK=off go test -count=1 ./...)
           done
 
       - name: Build
