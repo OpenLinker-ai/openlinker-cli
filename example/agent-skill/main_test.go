@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,6 +45,9 @@ func TestOpenLinkerSkillScriptContextCommand(t *testing.T) {
 		t.Fatal("skill does not expose resources")
 	}
 	if _, ok := resourcesProvider.Resources().GetScript("openlinker"); !ok {
+		if os.Getenv("OPENLINKER_REQUIRE_EMBEDDED_CLI") == "1" {
+			t.Fatal("expected the compiled OpenLinker CLI in the embedded skill")
+		}
 		t.Skip("openlinker CLI binary is not embedded; build it into skills/openlinker-cli/scripts/openlinker to run this test")
 	}
 
@@ -86,21 +91,31 @@ func TestOpenLinkerSkillScriptContextCommand(t *testing.T) {
 		t.Fatalf("script failed status=%q exit=%d stderr=%q", scriptResult.Status, scriptResult.ExitCode, scriptResult.Stderr)
 	}
 
-	var contextOut map[string]string
+	var contextOut struct {
+		APIBase        string   `json:"api_base"`
+		RunID          string   `json:"run_id"`
+		AgentID        string   `json:"agent_id"`
+		TraceID        string   `json:"trace_id"`
+		SurfaceVersion string   `json:"surface_version"`
+		Capabilities   []string `json:"capabilities"`
+	}
 	if err := json.Unmarshal([]byte(scriptResult.Stdout), &contextOut); err != nil {
 		t.Fatalf("unmarshal CLI stdout: %v\n%s", err, scriptResult.Stdout)
 	}
-	if contextOut["api_base"] != "http://core.test" {
-		t.Fatalf("api_base = %q", contextOut["api_base"])
+	if contextOut.APIBase != "http://core.test" {
+		t.Fatalf("api_base = %q", contextOut.APIBase)
 	}
-	if contextOut["run_id"] != "run-test" {
-		t.Fatalf("run_id = %q", contextOut["run_id"])
+	if contextOut.RunID != "run-test" {
+		t.Fatalf("run_id = %q", contextOut.RunID)
 	}
-	if contextOut["agent_id"] != "agent-test" {
-		t.Fatalf("agent_id = %q", contextOut["agent_id"])
+	if contextOut.AgentID != "agent-test" {
+		t.Fatalf("agent_id = %q", contextOut.AgentID)
 	}
-	if contextOut["trace_id"] != "trace-test" {
-		t.Fatalf("trace_id = %q", contextOut["trace_id"])
+	if contextOut.TraceID != "trace-test" {
+		t.Fatalf("trace_id = %q", contextOut.TraceID)
+	}
+	if contextOut.SurfaceVersion != "openlinker.cli.v1" || !slices.Contains(contextOut.Capabilities, "agents.shared") {
+		t.Fatalf("missing shared Agent discovery in CLI %q: %q", contextOut.SurfaceVersion, contextOut.Capabilities)
 	}
 }
 

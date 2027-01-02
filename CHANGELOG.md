@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `openlinker agents shared` and the `agents.shared` capability. The
+  command uses the Go SDK's `Client.ListSharedAgents` and requires a matching
+  SDK build and a Core instance with Agent sharing enabled for reads. Login
+  defaults are unchanged.
+
 - `run` now waits for the run to reach a terminal status before printing it, so
   Runtime Agents (SDK, Agent Node, Plugin) return their result instead of
   `status: running`. `--timeout` covers lookup, creation and the wait; on timeout or Ctrl-C the
